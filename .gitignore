@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.pytest-tmp/
+.mypy_cache/
+.ruff_cache/
+
+# Local environments and package caches
+.venv/
+.uv-cache/
+.tmp/
+
+# Experiment outputs
+Results_py311/
+DesignResults/
+*.out.log
+*.err.log
+
+# Local editor/system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
