@@ -7,15 +7,60 @@
 - Python 版本：3.11
 - oemof 版本：`oemof.solph==0.6.4`
 - 验证重点：`ies_design` 通用模型构建、OEMOF 节点生成、线性 Energy Hub 调度求解
-- 暂不纳入：旧版 `geatpy==2.7.0`
+- 上层优化：已迁移到 `pymoo`，支持 NSGA-II/DE；旧版 `geatpy==2.7.0` 仅保留兼容入口
 
-`geatpy==2.7.0` 没有 Python 3.11 wheel，因此外层 NSGA-II/DE 后续应改用 `pymoo`、`DEAP` 或自研轻量实现。本目录先验证下层模型库和调度后端。
+## 上下层调用与求解器接口
+
+仓库已包含可运行的“上层容量搜索—下层运行调度—求解器”参考实现：
+
+- `run_pymoo.py`：完整实验入口。
+- `cchp_pymoo/problem.py`、`cchp_pymoo/algorithms.py`：上层 `pymoo` NSGA-II/DE。
+- `cchp_pymoo/evaluator.py`：上层容量候选到下层调度的调用桥梁。
+- `cchp_pymoo/operation_solph06.py`：下层 OEMOF/Pyomo 调度模型。
+- `cchp_pymoo/solver.py`：Gurobi 与 HiGHS 接入和选择。
+
+开源求解器一键 smoke test：
+
+```powershell
+uv sync
+uv run --project . python run_bilevel_smoke.py --solver highs
+```
+
+验证商业求解器接口时改用 `--solver gurobi_direct`。更详细的合作方阅读入口见 `松山湖/单元模块库/README.md`。
+
+> 当前下层模型是连续 LP，不是 MILP。接入 Gurobi 只说明具备商业求解器接口；只有加入启停、互斥等二进制变量和约束后，才能称为混合整数规划。
+
+## 从 YAML 构建模型
+
+提供给合作方的独立入口是 `build_model_from_yaml.py`。它按以下顺序执行：
+
+`scenario.yaml → 默认参数合并 → Schema 校验 → 通用调度规格 → OEMOF EnergySystem → Pyomo 优化模型`
+
+只构建模型并导出可审计的 JSON：
+
+```powershell
+uv run --project . python build_model_from_yaml.py `
+  --scenario "松山湖\单元模块库\ies_design\scenarios\tobacco_factory\scenario.yaml" `
+  --accept-default-bounds `
+  --output "DesignResults\yaml_model_build"
+```
+
+构建后使用 HiGHS 求解：
+
+```powershell
+uv run --project . python build_model_from_yaml.py `
+  --scenario "松山湖\单元模块库\ies_design\scenarios\tobacco_factory\scenario.yaml" `
+  --accept-default-bounds --solve --solver highs
+```
+
+在 Python 中可直接调用 `build_model_from_yaml(...)`，返回值的 `energy_system` 是 OEMOF 系统对象，`optimization_model` 是尚未求解的 Pyomo 模型。
 
 ## 推荐验证命令
 
 ```powershell
 uv venv --python 3.11
 uv pip install -e .
+uv run --project . python -m pytest tests/test_cchp_pymoo_solver.py tests/test_cchp_pymoo_operation.py tests/test_cchp_pymoo_cli.py tests/test_bilevel_smoke.py -q
 python "松山湖\单元模块库\ies_design\tests\test_generic_oemof_factory.py"
 python "松山湖\单元模块库\ies_design\tests\test_generic_energy_hub_inputs.py"
 python "松山湖\单元模块库\ies_design\tests\test_generic_dispatch_model.py"
